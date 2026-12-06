@@ -73,6 +73,18 @@ Agents sturen hun uitkomst alleen als bericht aan `claude`; ze publiceren of wij
 
 Op de server: `docker compose up -d worker`. Lokaal werkt hetzelfde met `python -m arp run --data-root pad`.
 
+## Model koppelen (betaald, uitdrukkelijk opt-in)
+
+De modelagents (News, Research, Devil's Advocate) draaien alleen als `ARP_LLM_PROVIDER=anthropic` en
+`ANTHROPIC_API_KEY` in `.env` staan. Standaardmodel: **Claude Haiku 5.5** (0,10 $ / 0,50 $ per miljoen tokens in/uit).
+
+- **Kostenbegrenzing op drie niveaus:** maximum aantal aanroepen per taak, dagquotum per agent (`ARP_DAILY_QUOTA`)
+  en de maandlimiet die je zelf in de Anthropic Console instelt. Stel die limiet in vóór je de sleutel gebruikt.
+- **Controleren:** `python -m arp bench --provider anthropic` draait de 7 testcases en toont de geschatte kosten.
+- **Gebruiken:** `python -m arp news --items nieuws.json [--notify]` en
+  `python -m arp debate --question "..." --evidence bewijs.json [--notify]`. De worker voert ook taken uit die in de
+  database zijn aangemaakt. Uitkomsten gaan alleen als bericht aan `claude`; er wordt niets gepubliceerd.
+
 ## Bewust nog niet gebouwd
 
 Slack (Socket Mode), een echte modelaanbieder, nieuws ophalen, pgvector en de kennisbibliotheek.

@@ -1,0 +1,80 @@
+"""Bedrading van orchestrator, agents en modellen, plus de opdrachtregel-handlers voor nieuws en debat."""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Mapping
+
+from .agents.data_quality import DataQualityAgent
+from .agents.news import TASK_TYPE as NEWS, NewsAgent
+from .agents.research import DevilsAdvocateAgent, ResearchAgent
+from .debate import run_debate
+from .llm import LLMClient
+from .llm_anthropic import parse_quota
+from .notify import build_notifiers, dispatch
+from .orchestrator import Orchestrator
+from .store import Store
+
+
+def build_orchestrator(store: Store, env: Mapping[str, str], data_root: str | None = None,
+                       llm: LLMClient | None = None) -> Orchestrator:
+    """Data Quality draait altijd; de modelagents alleen als er een model is ingesteld. Dagquota gelden per agent."""
+    orch = Orchestrator(store, daily_quota=parse_quota(env))
+    orch.register(DataQualityAgent(data_root=data_root))
+    if llm is not None:
+        orch.register(NewsAgent(llm))
+        orch.register(ResearchAgent(llm))
+        orch.register(DevilsAdvocateAgent(llm))
+    return orch
+
+
+def adhoc_snapshot(store: Store, path: str | Path, label: str) -> str:
+    """Losse invoer (nieuws, bewijs) krijgt een eigen snapshot-ID op basis van de inhoud."""
+    sha = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    sid = f"adhoc-{sha[:12]}"
+    store.upsert_snapshot(sid, f"adhoc:{label}", None, sha, {})
+    return sid
+
+
+def _notify(store: Store, env: Mapping[str, str]) -> int:
+    since = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    return dispatch(store, build_notifiers(env), since)
+
+
+def cmd_news(store: Store, env: Mapping[str, str], llm: LLMClient, items_path: str, notify: bool) -> int:
+    sid = adhoc_snapshot(store, items_path, "news")
+    items = json.loads(Path(items_path).read_text(encoding="utf-8"))
+    orch = build_orchestrator(store, env, llm=llm)
+    task, _ = orch.submit(NEWS, sid, {"items": items})
+    done = orch.run(task.id)
+    if done.status != "completed":
+        print(f"taak {done.status}: {done.error}")
+        return 1
+    r = done.result
+    print(f"{r['received']} berichten, {r['relevant']} relevant, {r['skipped']} overgeslagen, "
+          f"{r['model_calls']} modelaanroepen")
+    for d in r["digest"]:
+        print(f"- [{d['sentiment']}] {d['summary']}")
+    if notify:
+        _notify(store, env)
+    return 0
+
+
+def cmd_debate(store: Store, env: Mapping[str, str], llm: LLMClient, question: str, evidence_path: str,
+               notify: bool) -> int:
+    sid = adhoc_snapshot(store, evidence_path, "debate")
+    evidence = json.loads(Path(evidence_path).read_text(encoding="utf-8"))
+    orch = build_orchestrator(store, env, llm=llm)
+    res = run_debate(orch, sid, question, evidence)
+    print(f"Status: {res.status} na {res.rounds} ronde(s), zekerheid {res.confidence}")
+    if res.thesis:
+        print(f"Stelling: {res.thesis}")
+    for o in res.open_objections:
+        print(f"- [{o['severity']}] {o['point']}")
+    if res.error:
+        print(f"Fout: {res.error}")
+    if notify:
+        _notify(store, env)
+    return 0 if res.status != "mislukt" else 1

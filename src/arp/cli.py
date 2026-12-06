@@ -12,7 +12,8 @@ from .orchestrator import Orchestrator
 from .store import open_store
 
 
-NOTIFY_ENV_PREFIXES = ("ARP_SMTP_", "ARP_MAIL_", "ARP_NTFY_", "ARP_HEARTBEAT_")
+NOTIFY_ENV_PREFIXES = ("ARP_SMTP_", "ARP_MAIL_", "ARP_NTFY_", "ARP_HEARTBEAT_", "ARP_LLM_", "ARP_DAILY_QUOTA",
+                       "ANTHROPIC_")
 
 
 def load_notify_env(path: str | Path = ".env") -> None:
@@ -39,8 +40,10 @@ def main(argv: list[str] | None = None) -> int:
     dq.add_argument("--data-root", help="alleen bestanden binnen deze map toestaan")
     dq.add_argument("--fail-on-blocker", action="store_true")
     bn = sub.add_parser("bench", help="modeltest met verzonnen testdata (geen database nodig)")
-    bn.add_argument("--base-url", required=True, help="bv. http://localhost:11434/v1 (Ollama)")
-    bn.add_argument("--model", required=True)
+    bn.add_argument("--provider", choices=["openai", "anthropic"], default="openai",
+                    help="anthropic = betaalde Anthropic API (kost geld; 7 cases kosten een fractie van een cent)")
+    bn.add_argument("--base-url", help="alleen voor openai-compatibel, bv. http://localhost:11434/v1")
+    bn.add_argument("--model", help="verplicht voor openai-compatibel; standaard claude-haiku-5-5 voor anthropic")
     bn.add_argument("--api-key-env", help="naam van de omgevingsvariabele met de sleutel (niet de sleutel zelf)")
     bn.add_argument("--repeats", type=int, default=1)
     bn.add_argument("--out", help="schrijf het volledige resultaat als JSON naar dit bestand")
@@ -51,6 +54,13 @@ def main(argv: list[str] | None = None) -> int:
     hl = sub.add_parser("health", help="exitcode 0 als de service recent een hartslag gaf")
     hl.add_argument("--max-age", type=float, default=300.0)
     sub.add_parser("notify-test", help="stuur een testmelding via alle ingestelde kanalen")
+    nw = sub.add_parser("news", help="News Agent op een JSON-bestand met berichten (gebruikt het ingestelde model)")
+    nw.add_argument("--items", required=True, help='JSON-lijst met {"id","title","source","url","text"}')
+    nw.add_argument("--notify", action="store_true", help="stuur daarna de bijbehorende meldingen")
+    db = sub.add_parser("debate", help="debat Research Agent / Devil's Advocate (gebruikt het ingestelde model)")
+    db.add_argument("--question", required=True)
+    db.add_argument("--evidence", required=True, help='JSON-lijst met {"id","text","source"}')
+    db.add_argument("--notify", action="store_true", help="stuur daarna de bijbehorende meldingen")
     a = ap.parse_args(argv)
 
     if a.cmd == "notify-test":
@@ -77,14 +87,25 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "bench":
         from .bench import dumps, format_report, run_bench
         from .llm import LLMError
-        from .llm_openai import OpenAICompatClient
         try:
-            llm = OpenAICompatClient(a.base_url, a.model, a.api_key_env)
+            if a.provider == "anthropic":
+                from .llm_anthropic import DEFAULT_MODEL, AnthropicLLM
+                a.model = a.model or DEFAULT_MODEL
+                llm = AnthropicLLM(a.model)
+            else:
+                from .llm_openai import OpenAICompatClient
+                if not (a.base_url and a.model):
+                    print("--base-url en --model zijn verplicht voor openai-compatibel", file=sys.stderr)
+                    return 1
+                llm = OpenAICompatClient(a.base_url, a.model, a.api_key_env)
         except LLMError as exc:
             print(exc, file=sys.stderr)
             return 1
         rep = run_bench(llm, a.repeats)
         print(format_report(a.model, rep))
+        if hasattr(llm, "total_cost_usd") and llm.total_cost_usd() is not None:
+            print(f"\nGeschatte kosten van deze run: ${llm.total_cost_usd():.5f} "
+                  f"({llm.total_usage['input_tokens']} in, {llm.total_usage['output_tokens']} uit tokens)")
         if a.out:
             Path(a.out).write_text(dumps(rep), encoding="utf-8")
         return 0
@@ -100,9 +121,17 @@ def main(argv: list[str] | None = None) -> int:
         import logging
         from .notify import build_notifiers
         from .service import Service
+        from .llm import LLMError
+        from .llm_anthropic import build_llm
+        from .wiring import build_orchestrator
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-        orch = Orchestrator(store)
-        orch.register(DataQualityAgent(data_root=a.data_root))
+        try:
+            llm = build_llm(os.environ)
+        except LLMError as exc:
+            print(f"model niet beschikbaar: {exc}", file=sys.stderr)
+            return 1
+        logging.getLogger("arp").info("modelagents %s", "aan" if llm else "uit (geen ARP_LLM_PROVIDER)")
+        orch = build_orchestrator(store, os.environ, a.data_root, llm)
         svc = Service(store, orch, build_notifiers(os.environ), a.data_root,
                       heartbeat_url=os.environ.get("ARP_HEARTBEAT_URL"))
         if a.once:
@@ -111,6 +140,22 @@ def main(argv: list[str] | None = None) -> int:
             return 1 if info["error"] else 0
         svc.run_forever(a.interval)
         return 0
+
+    if a.cmd in ("news", "debate"):
+        from .llm import LLMError
+        from .llm_anthropic import build_llm
+        from .wiring import cmd_debate, cmd_news
+        try:
+            llm = build_llm(os.environ)
+        except LLMError as exc:
+            print(f"model niet beschikbaar: {exc}", file=sys.stderr)
+            return 1
+        if llm is None:
+            print("geen model ingesteld: zet ARP_LLM_PROVIDER=anthropic (en ANTHROPIC_API_KEY) in .env", file=sys.stderr)
+            return 1
+        if a.cmd == "news":
+            return cmd_news(store, os.environ, llm, a.items, a.notify)
+        return cmd_debate(store, os.environ, llm, a.question, a.evidence, a.notify)
 
     inp = Path(a.input)
     sid = snapshot_id_for(inp)

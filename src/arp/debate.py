@@ -28,7 +28,9 @@ class DebateResult:
 def run_debate(orch: Orchestrator, snapshot_id: str, question: str, evidence: list[dict]) -> DebateResult:
     """Voert het debat uit en meldt de uitkomst als bericht aan 'claude' (bij de laatste taak van het debat)."""
     out = _run_debate(orch, snapshot_id, question, evidence)
-    if out.task_ids:
+    already = out.task_ids and any(m.kind == "debate_result" for m in
+                                   orch.store.list_messages(out.task_ids[-1], recipient="claude"))
+    if out.task_ids and not already:      # hetzelfde debat opnieuw uitvoeren geeft geen tweede resultaatbericht
         orch.store.add_message(out.task_ids[-1], "orchestrator", "claude", "debate_result", {
             "question": question, "status": out.status, "thesis": out.thesis, "confidence": out.confidence,
             "open_objections": out.open_objections, "rounds": out.rounds, "task_ids": out.task_ids,

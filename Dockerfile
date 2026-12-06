@@ -5,6 +5,6 @@ RUN useradd --create-home --uid 10001 arp
 WORKDIR /app
 COPY pyproject.toml ./
 COPY src ./src
-RUN pip install --no-cache-dir ".[postgres]"
+RUN pip install --no-cache-dir ".[postgres,llm]"
 USER arp
 ENTRYPOINT ["python", "-m", "arp"]
