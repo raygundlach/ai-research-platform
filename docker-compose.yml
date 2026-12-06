@@ -1,0 +1,33 @@
+# Lokale en servercomfiguratie. PostgreSQL wordt NIET naar buiten gepubliceerd:
+# alleen de app in hetzelfde Docker-netwerk kan erbij (Docker omzeilt ufw bij gepubliceerde poorten).
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ARP_DATABASE_URL: ${ARP_DATABASE_URL}
+    # Data van ai-marktdata alleen-lezen aanbieden (uitgecheckte kopie van de repo).
+    volumes:
+      - ${MARKTDATA_DIR:-./marktdata}:/data/marktdata:ro
+    command: ["migrate"]
+
+volumes:
+  pgdata:

@@ -1,0 +1,9 @@
+{
+  "_toelichting": "Drempels van de Data Quality Agent. Instrument- en methodologieafhankelijk; geen universeel filter. Overgenomen uit ai-marktdata (tools/data_quality_config.json).",
+  "bonds": {
+    "USD": {"min_yield_pct": 0.5, "max_yield_pct": 25.0, "min_spread_bp": -150, "max_spread_bp": 1500},
+    "EUR": {"min_yield_pct": -0.5, "max_yield_pct": 25.0, "min_spread_bp": null, "max_spread_bp": null}
+  },
+  "blocking_rules": ["BOND-ISIN-MISMATCH", "BOND-DUPLICATE-SOURCE", "BOND-IMPLAUSIBLE-YIELD"],
+  "min_verified_bonds_for_section": 3
+}
