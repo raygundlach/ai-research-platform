@@ -193,6 +193,18 @@ class Store:
         self._execute(f"INSERT INTO notifications (key, channel, status, sent_at) VALUES (?, ?, 'sent', {self._ts}) "
                       f"ON CONFLICT (key, channel) DO NOTHING", (key, channel, now_iso()))
 
+    def unseen_ids(self, ids: list[str]) -> set[str]:
+        if not ids:
+            return set()
+        marks = ", ".join("?" for _ in ids)
+        rows, _ = self._execute(f"SELECT id FROM seen_items WHERE id IN ({marks})", tuple(ids))
+        return set(ids) - {r[0] for r in rows}
+
+    def mark_seen(self, items: list[tuple[str, str]]) -> None:
+        for item_id, source in items:
+            self._execute(f"INSERT INTO seen_items (id, source, first_seen) VALUES (?, ?, {self._ts}) "
+                          f"ON CONFLICT (id) DO NOTHING", (item_id, source, now_iso()))
+
     def beat(self, name: str, info: dict | None = None) -> None:
         self._execute(
             f"INSERT INTO heartbeats (name, beat_at, info) VALUES (?, {self._ts}, {self._json}) "

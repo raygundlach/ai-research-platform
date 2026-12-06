@@ -8,9 +8,10 @@ from pathlib import Path
 from typing import Mapping
 
 from .agents.data_quality import DataQualityAgent
-from .agents.news import TASK_TYPE as NEWS, NewsAgent
+from .agents.news import MAX_ITEMS, TASK_TYPE as NEWS, NewsAgent
 from .agents.research import DevilsAdvocateAgent, ResearchAgent
 from .debate import run_debate
+from .feeds import FeedError, fetch_all, load_sources
 from .llm import LLMClient
 from .llm_anthropic import parse_quota
 from .notify import build_notifiers, dispatch
@@ -57,6 +58,45 @@ def cmd_news(store: Store, env: Mapping[str, str], llm: LLMClient, items_path: s
           f"{r['model_calls']} modelaanroepen")
     for d in r["digest"]:
         print(f"- [{d['sentiment']}] {d['summary']}")
+    if notify:
+        _notify(store, env)
+    return 0
+
+
+def cmd_fetch_news(store: Store, env: Mapping[str, str], llm: LLMClient, feeds_path: str, notify: bool,
+                   max_age_hours: int = 48, downloader=None) -> int:
+    """Haalt nieuws op uit de vaste bronnen, laat de News Agent alleen nieuwe berichten (max. MAX_ITEMS) verwerken."""
+    try:
+        sources = load_sources(feeds_path)
+    except (FeedError, OSError, ValueError) as exc:
+        print(f"bronnen onbruikbaar: {exc}")
+        return 1
+    kw = {"downloader": downloader} if downloader else {}
+    fetched = fetch_all(sources, max_age_hours=max_age_hours, **kw)
+    for e in fetched.errors:
+        print(f"bron mislukt: {e}")
+    fresh = store.unseen_ids([i["id"] for i in fetched.items])
+    items = [i for i in fetched.items if i["id"] in fresh][:MAX_ITEMS]
+    print(f"{len(fetched.items)} berichten opgehaald, {len(fresh)} nieuw, {len(items)} naar de News Agent")
+    if not items:
+        return 1 if fetched.errors and not fetched.items else 0
+    blob = json.dumps(items, sort_keys=True).encode("utf-8")
+    sha = hashlib.sha256(blob).hexdigest()
+    sid = f"adhoc-{sha[:12]}"
+    store.upsert_snapshot(sid, "adhoc:news-feeds", None, sha, {})
+    orch = build_orchestrator(store, env, llm=llm)
+    task, _ = orch.submit(NEWS, sid, {"items": items})
+    done = orch.run(task.id)
+    if done.status != "completed":
+        print(f"taak {done.status}: {done.error}")
+        return 1
+    store.mark_seen([(i["id"], i["source"]) for i in items])
+    r = done.result
+    print(f"{r['relevant']} relevant, {r['skipped']} overgeslagen, {r['model_calls']} modelaanroepen")
+    by_id = {i["id"]: i for i in items}
+    for d in r["digest"]:
+        src = by_id.get(d.get("id"), {})
+        print(f"- [{d['sentiment']}] {d['summary']} ({src.get('source', '?')}: {src.get('url', '')})")
     if notify:
         _notify(store, env)
     return 0

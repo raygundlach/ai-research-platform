@@ -57,6 +57,10 @@ def main(argv: list[str] | None = None) -> int:
     nw = sub.add_parser("news", help="News Agent op een JSON-bestand met berichten (gebruikt het ingestelde model)")
     nw.add_argument("--items", required=True, help='JSON-lijst met {"id","title","source","url","text"}')
     nw.add_argument("--notify", action="store_true", help="stuur daarna de bijbehorende meldingen")
+    fn = sub.add_parser("fetch-news", help="nieuws ophalen uit vaste RSS-bronnen en door de News Agent laten verwerken")
+    fn.add_argument("--feeds", default="feeds.json", help='JSON-lijst met {"name","url"} (alleen https)')
+    fn.add_argument("--max-age-hours", type=int, default=48)
+    fn.add_argument("--notify", action="store_true")
     db = sub.add_parser("debate", help="debat Research Agent / Devil's Advocate (gebruikt het ingestelde model)")
     db.add_argument("--question", required=True)
     db.add_argument("--evidence", required=True, help='JSON-lijst met {"id","text","source"}')
@@ -141,10 +145,10 @@ def main(argv: list[str] | None = None) -> int:
         svc.run_forever(a.interval)
         return 0
 
-    if a.cmd in ("news", "debate"):
+    if a.cmd in ("news", "debate", "fetch-news"):
         from .llm import LLMError
         from .llm_anthropic import build_llm
-        from .wiring import cmd_debate, cmd_news
+        from .wiring import cmd_debate, cmd_fetch_news, cmd_news
         try:
             llm = build_llm(os.environ)
         except LLMError as exc:
@@ -153,6 +157,8 @@ def main(argv: list[str] | None = None) -> int:
         if llm is None:
             print("geen model ingesteld: zet ARP_LLM_PROVIDER=anthropic (en ANTHROPIC_API_KEY) in .env", file=sys.stderr)
             return 1
+        if a.cmd == "fetch-news":
+            return cmd_fetch_news(store, os.environ, llm, a.feeds, a.notify, a.max_age_hours)
         if a.cmd == "news":
             return cmd_news(store, os.environ, llm, a.items, a.notify)
         return cmd_debate(store, os.environ, llm, a.question, a.evidence, a.notify)
