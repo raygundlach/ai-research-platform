@@ -65,6 +65,9 @@ def main(argv: list[str] | None = None) -> int:
     ne.add_argument("--data-root", default=os.environ.get("ARP_DATA_ROOT"), help="alleen-lezen kopie van ai-marktdata")
     ne.add_argument("--top", type=int, default=20, help="maximum aantal nieuwe kandidaten (hoogste score eerst)")
     ne.add_argument("--notify", action="store_true")
+    rv = sub.add_parser("review-narrative", help="lezer-controle op narrative-bestanden van het rapport (alleen melden, gebruikt het model)")
+    rv.add_argument("files", nargs="+", help="reports/narratives/JJJJ-MM-DD.json")
+    rv.add_argument("--out", help="schrijf alle bevindingen als JSON naar dit bestand")
     dc = sub.add_parser("dossier-check", help="controleer of een news_digest.json aan het contract voldoet")
     dc.add_argument("path")
     db = sub.add_parser("debate", help="debat Research Agent / Devil's Advocate (gebruikt het ingestelde model)")
@@ -93,6 +96,30 @@ def main(argv: list[str] | None = None) -> int:
             ok, text = False, f"database niet bereikbaar ({type(exc).__name__})"
         print(text)
         return 0 if ok else 1
+
+    if a.cmd == "review-narrative":
+        from dataclasses import asdict
+        from .llm import LLMError
+        from .llm_anthropic import build_llm
+        from .review import format_review, load_narrative, review_narrative
+        try:
+            llm = build_llm(os.environ)
+        except LLMError as exc:
+            print(f"model niet beschikbaar: {exc}", file=sys.stderr)
+            return 1
+        if llm is None:
+            print("geen model ingesteld: zet ARP_LLM_PROVIDER=anthropic (en ANTHROPIC_API_KEY) in .env", file=sys.stderr)
+            return 1
+        report = {}
+        for f in a.files:
+            res = review_narrative(llm, load_narrative(f))
+            print(format_review(Path(f).stem, res))
+            report[Path(f).stem] = asdict(res)
+        if a.out:
+            Path(a.out).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        if hasattr(llm, "total_cost_usd"):
+            print(f"\nGeschatte kosten: ${llm.total_cost_usd():.4f}")
+        return 0
 
     if a.cmd == "dossier-check":
         from .dossier import validate
