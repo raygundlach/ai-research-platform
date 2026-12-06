@@ -22,7 +22,28 @@ def main(argv: list[str] | None = None) -> int:
     dq.add_argument("--credit", required=True, help="credit.json")
     dq.add_argument("--data-root", help="alleen bestanden binnen deze map toestaan")
     dq.add_argument("--fail-on-blocker", action="store_true")
+    bn = sub.add_parser("bench", help="modeltest met verzonnen testdata (geen database nodig)")
+    bn.add_argument("--base-url", required=True, help="bv. http://localhost:11434/v1 (Ollama)")
+    bn.add_argument("--model", required=True)
+    bn.add_argument("--api-key-env", help="naam van de omgevingsvariabele met de sleutel (niet de sleutel zelf)")
+    bn.add_argument("--repeats", type=int, default=1)
+    bn.add_argument("--out", help="schrijf het volledige resultaat als JSON naar dit bestand")
     a = ap.parse_args(argv)
+
+    if a.cmd == "bench":
+        from .bench import dumps, format_report, run_bench
+        from .llm import LLMError
+        from .llm_openai import OpenAICompatClient
+        try:
+            llm = OpenAICompatClient(a.base_url, a.model, a.api_key_env)
+        except LLMError as exc:
+            print(exc, file=sys.stderr)
+            return 1
+        rep = run_bench(llm, a.repeats)
+        print(format_report(a.model, rep))
+        if a.out:
+            Path(a.out).write_text(dumps(rep), encoding="utf-8")
+        return 0
 
     store = open_store(a.db)
     applied = store.migrate()
