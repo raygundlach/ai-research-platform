@@ -11,6 +11,7 @@ from .agents.data_quality import DataQualityAgent
 from .agents.news import MAX_ITEMS, TASK_TYPE as NEWS, NewsAgent
 from .agents.research import DevilsAdvocateAgent, ResearchAgent
 from .debate import run_debate
+from .dedupe import merge_duplicates
 from .events import load_event_items
 from .feeds import FeedError, fetch_all, load_sources
 from .llm import LLMClient
@@ -77,8 +78,10 @@ def cmd_fetch_news(store: Store, env: Mapping[str, str], llm: LLMClient, feeds_p
     for e in fetched.errors:
         print(f"bron mislukt: {e}")
     fresh = store.unseen_ids([i["id"] for i in fetched.items])
-    items = [i for i in fetched.items if i["id"] in fresh][:MAX_ITEMS]
-    print(f"{len(fetched.items)} berichten opgehaald, {len(fresh)} nieuw, {len(items)} naar de News Agent")
+    merged = merge_duplicates([i for i in fetched.items if i["id"] in fresh])
+    items = merged[:MAX_ITEMS]
+    print(f"{len(fetched.items)} berichten opgehaald, {len(fresh)} nieuw, {len(merged)} verhalen na samenvoegen, "
+          f"{len(items)} naar de News Agent")
     if not items:
         return 1 if fetched.errors and not fetched.items else 0
     return _process_items(store, env, llm, items, "news-feeds", notify)
@@ -97,7 +100,8 @@ def _process_items(store: Store, env: Mapping[str, str], llm: LLMClient, items: 
     if done.status != "completed":
         print(f"taak {done.status}: {done.error}")
         return 1
-    store.mark_seen([(i["id"], i["source"]) for i in items])
+    store.mark_seen([(i["id"], i["source"]) for i in items]
+                    + [(a["id"], a.get("source") or "?") for i in items for a in i.get("also", [])])
     r = done.result
     print(f"{r['relevant']} relevant, {r['skipped']} overgeslagen, {r['model_calls']} modelaanroepen")
     by_id = {i["id"]: i for i in items}
@@ -119,8 +123,10 @@ def cmd_news_events(store: Store, env: Mapping[str, str], llm: LLMClient, data_r
         print(f"news_events.json onbruikbaar: {exc}")
         return 1
     fresh = store.unseen_ids([i["id"] for i in items])
-    todo = [i for i in items if i["id"] in fresh][:min(top, MAX_ITEMS)]
-    print(f"{len(items)} kandidaten in het rapport, {len(fresh)} nieuw, {len(todo)} naar de News Agent")
+    merged = merge_duplicates([i for i in items if i["id"] in fresh])
+    todo = merged[:min(top, MAX_ITEMS)]
+    print(f"{len(items)} kandidaten in het rapport, {len(fresh)} nieuw, {len(merged)} verhalen na samenvoegen, "
+          f"{len(todo)} naar de News Agent")
     if not todo:
         return 0
     return _process_items(store, env, llm, todo, "news-events", notify)

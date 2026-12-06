@@ -37,7 +37,7 @@ def event_to_item(e: dict) -> dict | None:
     return {"id": hashlib.sha256(url.encode("utf-8")).hexdigest()[:16], "title": title.strip()[:300],
             "source": str(e.get("outlet") or e.get("source_name") or e.get("domain") or "rapport")[:60],
             "url": url, "published_at": e.get("published_at"), "source_tier": tier,
-            "score": e.get("screening_score") or 0, "text": "\n".join(lines)}
+            "entities": [str(x) for x in (e.get("entities") or [])][:8], "score": e.get("screening_score") or 0, "text": "\n".join(lines)}
 
 
 def load_event_items(path: str | Path) -> list[dict]:
