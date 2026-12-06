@@ -95,6 +95,19 @@ aari-marktdata [--top 20] [--notify]` leest de dagelijkse kandidaten van het
 - `python -m arp fetch-news --feeds feeds.json` haalt daarnaast zelf nieuws uit vaste RSS-bronnen (`feeds.example.json`).
 - Beide commando's verwerken elk bericht maar één keer (tabel `seen_items`) en sturen maximaal 20 berichten per run naar het model.
 
+## Automatisch nieuws en dossier voor de rapportketen
+
+- **Automatisch:** draait de worker met een model (`ARP_LLM_PROVIDER`), dan verwerkt hij nieuw rapportnieuws zodra
+  `news_events.json` verandert: één keer per bestandsversie, nooit dubbele verhalen (`seen_items`), maximaal 20 per run.
+  Mislukt een run, dan volgt één melding en een nieuwe poging na een uur. Nieuwsfouten stoppen de Data Quality-controle niet.
+- **Dossier:** na elke geslaagde run schrijft de worker `news_digest.json` (plus een gearchiveerde kopie) in `ARP_OUTPUT_DIR`
+  (op de server het volume `dossier`). Dit project schrijft nooit in de data van de rapportketen.
+- **Contract:** `schemas/news_digest.schema.json`; `python -m arp dossier-check pad
+ews_digest.json` valideert een bestand.
+  Het dossier is `untrusted` modeluitvoer op koppen en metadata, gebonden aan de invoer (sha256 van `news_events.json` en het
+  snapshot-ID van `report_input.json`), met per bericht de bron, `verification_status` en welke andere bronnen hetzelfde meldden.
+- **De keten leest het dossier nog niet.** Dat vraagt een aparte wijziging in `ai-marktdata` en jouw uitdrukkelijk akkoord.
+
 ## Bewust nog niet gebouwd
 
 Slack (Socket Mode), automatisch inplannen van het nieuws, samenvoegen van dubbele verhalen, pgvector en de kennisbibliotheek.

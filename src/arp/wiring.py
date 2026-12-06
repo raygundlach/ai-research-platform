@@ -12,7 +12,7 @@ from .agents.news import MAX_ITEMS, TASK_TYPE as NEWS, NewsAgent
 from .agents.research import DevilsAdvocateAgent, ResearchAgent
 from .debate import run_debate
 from .dedupe import merge_duplicates
-from .events import load_event_items
+from .newsrun import NewsRun, process_items, run_news_events
 from .feeds import FeedError, fetch_all, load_sources
 from .llm import LLMClient
 from .llm_anthropic import parse_quota
@@ -87,49 +87,42 @@ def cmd_fetch_news(store: Store, env: Mapping[str, str], llm: LLMClient, feeds_p
     return _process_items(store, env, llm, items, "news-feeds", notify)
 
 
+def _report(run: NewsRun, notify_fn) -> int:
+    if run.status == "failed":
+        print(run.error)
+        return 1
+    print(f"{run.relevant} relevant, {run.skipped} overgeslagen, {run.model_calls} modelaanroepen")
+    by_id = {i["id"]: i for i in run.items}
+    for d in run.digest:
+        src = by_id.get(d.get("id"), {})
+        extra = f" +{len(src['also'])} bronnen" if src.get("also") else ""
+        print(f"- [{d['sentiment']}] {d['summary']} ({src.get('source', '?')}{extra}: {src.get('url', '')})")
+    if run.digest_path:
+        print(f"dossier: {run.digest_path}")
+    notify_fn()
+    return 0
+
+
 def _process_items(store: Store, env: Mapping[str, str], llm: LLMClient, items: list[dict], label: str,
                    notify: bool) -> int:
-    """Laat de News Agent de items verwerken; markeert ze pas als 'gezien' nadat de taak is geslaagd."""
-    blob = json.dumps(items, sort_keys=True).encode("utf-8")
-    sha = hashlib.sha256(blob).hexdigest()
-    sid = f"adhoc-{sha[:12]}"
-    store.upsert_snapshot(sid, f"adhoc:{label}", None, sha, {})
-    orch = build_orchestrator(store, env, llm=llm)
-    task, _ = orch.submit(NEWS, sid, {"items": items})
-    done = orch.run(task.id)
-    if done.status != "completed":
-        print(f"taak {done.status}: {done.error}")
-        return 1
-    store.mark_seen([(i["id"], i["source"]) for i in items]
-                    + [(a["id"], a.get("source") or "?") for i in items for a in i.get("also", [])])
-    r = done.result
-    print(f"{r['relevant']} relevant, {r['skipped']} overgeslagen, {r['model_calls']} modelaanroepen")
-    by_id = {i["id"]: i for i in items}
-    for d in r["digest"]:
-        src = by_id.get(d.get("id"), {})
-        print(f"- [{d['sentiment']}] {d['summary']} ({src.get('source', '?')}: {src.get('url', '')})")
-    if notify:
-        _notify(store, env)
-    return 0
+    run = process_items(store, build_orchestrator(store, env, llm=llm), items, label)
+    return _report(run, (lambda: _notify(store, env)) if notify else (lambda: None))
 
 
 def cmd_news_events(store: Store, env: Mapping[str, str], llm: LLMClient, data_root: str, top: int,
                     notify: bool) -> int:
-    """News Agent op de dagelijkse kandidaten van het rapport (alleen-lezen kopie in data_root)."""
-    path = Path(data_root) / "data" / "ai_report" / "news_events.json"
-    try:
-        items = load_event_items(path)
-    except (OSError, ValueError) as exc:
-        print(f"news_events.json onbruikbaar: {exc}")
+    """News Agent op de dagelijkse kandidaten van het rapport (alleen-lezen kopie in data_root); schrijft het dossier."""
+    orch = build_orchestrator(store, env, llm=llm)
+    run = run_news_events(store, orch, data_root, top, out_dir=env.get("ARP_OUTPUT_DIR", "dossier"),
+                          model=getattr(llm, "model", None))
+    if run.status == "no_file":
+        print(f"geen news_events.json onder {data_root}")
         return 1
-    fresh = store.unseen_ids([i["id"] for i in items])
-    merged = merge_duplicates([i for i in items if i["id"] in fresh])
-    todo = merged[:min(top, MAX_ITEMS)]
-    print(f"{len(items)} kandidaten in het rapport, {len(fresh)} nieuw, {len(merged)} verhalen na samenvoegen, "
-          f"{len(todo)} naar de News Agent")
-    if not todo:
+    print(f"{run.candidates} kandidaten in het rapport, {run.fresh} nieuw, {run.stories} verhalen na samenvoegen, "
+          f"{run.sent} naar de News Agent")
+    if run.status == "nothing_new":
         return 0
-    return _process_items(store, env, llm, todo, "news-events", notify)
+    return _report(run, (lambda: _notify(store, env)) if notify else (lambda: None))
 
 
 def cmd_debate(store: Store, env: Mapping[str, str], llm: LLMClient, question: str, evidence_path: str,

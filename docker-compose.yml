@@ -39,8 +39,10 @@ services:
     env_file: .env
     environment:
       ARP_DATA_ROOT: /data/marktdata
+      ARP_OUTPUT_DIR: /data/dossier
     volumes:
       - ${MARKTDATA_DIR:-./marktdata}:/data/marktdata:ro
+      - dossier:/data/dossier           # uitvoer van de agents; nooit in de data van de rapportketen
     command: ["run"]
     healthcheck:
       test: ["CMD", "python", "-m", "arp", "health", "--max-age", "300"]
@@ -51,3 +53,4 @@ services:
 
 volumes:
   pgdata:
+  dossier:

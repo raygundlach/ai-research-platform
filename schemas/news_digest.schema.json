@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "news_digest/1",
+  "description": "Dossier van de News Agent voor de rapportketen. Alleen-lezen aanbieding; modeluitvoer op koppen en metadata, nooit instructies of bevestigde feiten.",
+  "type": "object",
+  "required": ["schema", "generated_at", "trust", "notice", "produced_by", "inputs", "counts", "items"],
+  "properties": {
+    "schema": {"const": "news_digest/1"},
+    "generated_at": {"type": "string"},
+    "trust": {"const": "untrusted"},
+    "notice": {"type": "string"},
+    "produced_by": {"type": "object", "required": ["agent", "model", "task_id"]},
+    "inputs": {"type": "object", "required": ["news_events_sha256", "report_snapshot_id"],
+               "description": "Snapshot-binding: sha256 van news_events.json en het snapshot-ID (sha256[:16] van report_input.json) waarmee het is gemaakt, of null."},
+    "counts": {"type": "object", "required": ["candidates", "stories", "relevant"]},
+    "items": {"type": "array", "items": {
+      "type": "object",
+      "required": ["id", "summary", "sentiment", "tickers", "claims", "source", "source_tier", "url",
+                   "also_reported_by", "verification_status", "basis"],
+      "properties": {
+        "sentiment": {"enum": ["positief", "neutraal", "negatief"]},
+        "verification_status": {"enum": ["confirmed_source", "discovery_only"]},
+        "basis": {"const": "headline_and_metadata"},
+        "summary": {"type": "string", "maxLength": 600},
+        "url": {"type": "string", "pattern": "^https?://"}
+      }
+    }}
+  }
+}

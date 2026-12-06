@@ -12,7 +12,7 @@ from .orchestrator import Orchestrator
 from .store import open_store
 
 
-NOTIFY_ENV_PREFIXES = ("ARP_SMTP_", "ARP_MAIL_", "ARP_NTFY_", "ARP_HEARTBEAT_", "ARP_LLM_", "ARP_DAILY_QUOTA",
+NOTIFY_ENV_PREFIXES = ("ARP_SMTP_", "ARP_MAIL_", "ARP_NTFY_", "ARP_HEARTBEAT_", "ARP_LLM_", "ARP_DAILY_QUOTA", "ARP_OUTPUT_DIR",
                        "ANTHROPIC_")
 
 
@@ -65,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     ne.add_argument("--data-root", default=os.environ.get("ARP_DATA_ROOT"), help="alleen-lezen kopie van ai-marktdata")
     ne.add_argument("--top", type=int, default=20, help="maximum aantal nieuwe kandidaten (hoogste score eerst)")
     ne.add_argument("--notify", action="store_true")
+    dc = sub.add_parser("dossier-check", help="controleer of een news_digest.json aan het contract voldoet")
+    dc.add_argument("path")
     db = sub.add_parser("debate", help="debat Research Agent / Devil's Advocate (gebruikt het ingestelde model)")
     db.add_argument("--question", required=True)
     db.add_argument("--evidence", required=True, help='JSON-lijst met {"id","text","source"}')
@@ -91,6 +93,15 @@ def main(argv: list[str] | None = None) -> int:
             ok, text = False, f"database niet bereikbaar ({type(exc).__name__})"
         print(text)
         return 0 if ok else 1
+
+    if a.cmd == "dossier-check":
+        from .dossier import validate
+        try:
+            errs = validate(json.loads(Path(a.path).read_text(encoding="utf-8")))
+        except (OSError, ValueError) as exc:
+            errs = [f"onleesbaar: {exc}"]
+        print("geldig" if not errs else "ongeldig:\n- " + "\n- ".join(errs))
+        return 0 if not errs else 1
 
     if a.cmd == "bench":
         from .bench import dumps, format_report, run_bench
@@ -140,8 +151,14 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         logging.getLogger("arp").info("modelagents %s", "aan" if llm else "uit (geen ARP_LLM_PROVIDER)")
         orch = build_orchestrator(store, os.environ, a.data_root, llm)
+        from .newsrun import can_run_news, run_news_events
+        news_run = None
+        if llm is not None and can_run_news(orch):
+            out_dir = os.environ.get("ARP_OUTPUT_DIR", "dossier")
+            news_run = lambda: run_news_events(store, orch, a.data_root, 20, out_dir, getattr(llm, "model", None))  # noqa: E731
+            logging.getLogger("arp").info("nieuwsrun aan (dossier in %s)", out_dir)
         svc = Service(store, orch, build_notifiers(os.environ), a.data_root,
-                      heartbeat_url=os.environ.get("ARP_HEARTBEAT_URL"))
+                      heartbeat_url=os.environ.get("ARP_HEARTBEAT_URL"), news_run=news_run)
         if a.once:
             info = svc.tick()
             print(info)

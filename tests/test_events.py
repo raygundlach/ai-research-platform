@@ -43,6 +43,11 @@ def test_load_filters_noise_and_non_core_and_sorts_by_score(tmp_path):
 
 def test_bad_file_is_reported(store, tmp_path, capsys):
     assert cmd_news_events(store, {}, FakeLLM(lambda s, p: "{}"), str(tmp_path), 20, False) == 1
+    assert "geen news_events.json" in capsys.readouterr().out
+    d = tmp_path / "data" / "ai_report"
+    d.mkdir(parents=True)
+    (d / "news_events.json").write_text("{kapot")
+    assert cmd_news_events(store, {}, FakeLLM(lambda s, p: "{}"), str(tmp_path), 20, False) == 1
     assert "onbruikbaar" in capsys.readouterr().out
 
 
