@@ -54,6 +54,25 @@ Alle tests gebruiken `FakeLLM`: er is nog geen echt model gekoppeld en er worden
 Een echte aanbieder wordt pas toegevoegd (als klasse naast `FakeLLM`) na de modeltest en na jouw akkoord.
 Agents sturen hun uitkomst alleen als bericht aan `claude`; ze publiceren of wijzigen niets.
 
+## Service en meldingen
+
+`python -m arp run` controleert elke minuut of er een nieuwe snapshot in `ARP_DATA_ROOT` staat
+(`data/ai_report/report_input.json` + `credit.json`), laat de Data Quality Agent draaien en stuurt meldingen:
+
+- **Wat wordt gemeld:** Data Quality-blockers, de uitkomst van een debat, mislukte of vastgelopen taken en
+  servicefouten. Een schone controle geeft geen melding.
+- **Kanalen** (`notify.py`): logboek (altijd), e-mail (SMTP met STARTTLS) en ntfy-push. Instellen via `.env`
+  (zie `.env.example`); controleer met `python -m arp notify-test`.
+- **Nooit dubbel:** elke melding wordt per kanaal één keer verstuurd (tabel `notifications`). Een kapot kanaal
+  blokkeert de andere niet en wordt opnieuw geprobeerd.
+- **Veilig:** inhoud van agents wordt ingekort, tot één regel gemaakt en als citaat getoond; wachtwoorden komen
+  alleen uit de omgeving.
+- **Hartslag:** de service schrijft elke ronde een hartslag; `python -m arp health` en de Docker-healthcheck lezen
+  die. Een service die helemaal stilvalt kan zichzelf niet melden: zet daarvoor `ARP_HEARTBEAT_URL` op een
+  externe dead-man's switch (bv. healthchecks.io), die je mailt als de ping uitblijft.
+
+Op de server: `docker compose up -d worker`. Lokaal werkt hetzelfde met `python -m arp run --data-root pad`.
+
 ## Bewust nog niet gebouwd
 
 Slack (Socket Mode), een echte modelaanbieder, nieuws ophalen, pgvector en de kennisbibliotheek.

@@ -168,6 +168,41 @@ class Store:
         rows, _ = self._execute("SELECT COALESCE(MAX(round), 0) FROM agent_messages WHERE task_id = ?", (task_id,))
         return int(rows[0][0])
 
+    # -- meldingen en heartbeats -----------------------------------------------------------
+    def problem_tasks(self, since_iso: str) -> list[Task]:
+        """Taken die zijn mislukt, time-out gingen of door het quotum zijn geblokkeerd, sinds `since_iso`."""
+        rows, _ = self._execute(
+            f"SELECT {self._TASK_COLS} FROM tasks WHERE status IN ('failed', 'timeout', 'blocked_quota') "
+            f"AND updated_at >= {self._ts} ORDER BY updated_at, id", (since_iso,))
+        return [self._task(r) for r in rows]
+
+    def messages_to(self, recipient: str, kinds: list[str], since_iso: str) -> list[Message]:
+        marks = ", ".join("?" for _ in kinds)
+        rows, _ = self._execute(
+            f"SELECT id, task_id, sender, recipient, kind, round, trust, content, created_at FROM agent_messages "
+            f"WHERE recipient = ? AND kind IN ({marks}) AND created_at >= {self._ts} ORDER BY id",
+            [recipient, *kinds, since_iso])
+        return [Message(id=r[0], task_id=r[1], sender=r[2], recipient=r[3], kind=r[4], round=r[5],
+                        trust=r[6], content=_obj(r[7]), created_at=_iso(r[8])) for r in rows]
+
+    def was_notified(self, key: str, channel: str) -> bool:
+        rows, _ = self._execute("SELECT 1 FROM notifications WHERE key = ? AND channel = ?", (key, channel))
+        return bool(rows)
+
+    def record_notification(self, key: str, channel: str) -> None:
+        self._execute(f"INSERT INTO notifications (key, channel, status, sent_at) VALUES (?, ?, 'sent', {self._ts}) "
+                      f"ON CONFLICT (key, channel) DO NOTHING", (key, channel, now_iso()))
+
+    def beat(self, name: str, info: dict | None = None) -> None:
+        self._execute(
+            f"INSERT INTO heartbeats (name, beat_at, info) VALUES (?, {self._ts}, {self._json}) "
+            f"ON CONFLICT (name) DO UPDATE SET beat_at = excluded.beat_at, info = excluded.info",
+            (name, now_iso(), _dump(info or {})))
+
+    def last_beat(self, name: str) -> str | None:
+        rows, _ = self._execute("SELECT beat_at FROM heartbeats WHERE name = ?", (name,))
+        return _iso(rows[0][0]) if rows else None
+
     # -- datakwaliteit ----------------------------------------------------------------
     def save_findings(self, task_id: str, snapshot_id: str, findings: Iterable[Finding]) -> int:
         n = 0

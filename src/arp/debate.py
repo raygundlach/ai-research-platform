@@ -26,6 +26,17 @@ class DebateResult:
 
 
 def run_debate(orch: Orchestrator, snapshot_id: str, question: str, evidence: list[dict]) -> DebateResult:
+    """Voert het debat uit en meldt de uitkomst als bericht aan 'claude' (bij de laatste taak van het debat)."""
+    out = _run_debate(orch, snapshot_id, question, evidence)
+    if out.task_ids:
+        orch.store.add_message(out.task_ids[-1], "orchestrator", "claude", "debate_result", {
+            "question": question, "status": out.status, "thesis": out.thesis, "confidence": out.confidence,
+            "open_objections": out.open_objections, "rounds": out.rounds, "task_ids": out.task_ids,
+            "error": out.error}, round=0)
+    return out
+
+
+def _run_debate(orch: Orchestrator, snapshot_id: str, question: str, evidence: list[dict]) -> DebateResult:
     out = DebateResult(status="mislukt")
     task, _ = orch.submit(RESEARCH, snapshot_id, {"question": question, "evidence": evidence, "round": 0})
     done = orch.run(task.id)

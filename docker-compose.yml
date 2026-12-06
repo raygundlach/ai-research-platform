@@ -29,5 +29,25 @@ services:
       - ${MARKTDATA_DIR:-./marktdata}:/data/marktdata:ro
     command: ["migrate"]
 
+  # De service: controleert nieuwe snapshots, stuurt meldingen en geeft een hartslag. Start met: docker compose up -d worker
+  worker:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      ARP_DATA_ROOT: /data/marktdata
+    volumes:
+      - ${MARKTDATA_DIR:-./marktdata}:/data/marktdata:ro
+    command: ["run"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "arp", "health", "--max-age", "300"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
 volumes:
   pgdata:
