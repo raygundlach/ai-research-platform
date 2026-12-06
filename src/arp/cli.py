@@ -12,7 +12,23 @@ from .orchestrator import Orchestrator
 from .store import open_store
 
 
+NOTIFY_ENV_PREFIXES = ("ARP_SMTP_", "ARP_MAIL_", "ARP_NTFY_", "ARP_HEARTBEAT_")
+
+
+def load_notify_env(path: str | Path = ".env") -> None:
+    """Leest alleen de meldingsinstellingen uit .env (bij lokaal gebruik). Bestaande omgevingswaarden winnen.
+    Bewust een witte lijst: ARP_DATABASE_URL in .env wijst naar de Docker-host en mag lokaal niets overschrijven."""
+    p = Path(path)
+    if not p.is_file():
+        return
+    for line in p.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and key.startswith(NOTIFY_ENV_PREFIXES) and key not in os.environ:
+            os.environ[key] = value.strip().strip("\"'")
+
+
 def main(argv: list[str] | None = None) -> int:
+    load_notify_env()
     ap = argparse.ArgumentParser(prog="arp")
     ap.add_argument("--db", default=os.environ.get("ARP_DATABASE_URL", "sqlite:///arp.db"))
     sub = ap.add_subparsers(dest="cmd", required=True)

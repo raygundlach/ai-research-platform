@@ -215,6 +215,21 @@ def test_health_reports_fresh_stale_and_missing(store):
     assert health(store, 300, now=later)[0] is False
 
 
+def test_env_loader_reads_only_notification_settings(tmp_path, monkeypatch):
+    from arp.cli import load_notify_env
+    env = tmp_path / ".env"
+    env.write_text("ARP_DATABASE_URL=postgresql://x@db/arp\nARP_NTFY_TOPIC='topic-1'\nARP_MAIL_TO=a@x.nl\n"
+                   "# ARP_SMTP_HOST=uit\nARP_NTFY_URL=https://ntfy.sh\n")
+    monkeypatch.setenv("ARP_NTFY_URL", "https://eigen.example")        # bestaande waarde wint
+    load_notify_env(env)
+    import os
+    assert os.environ["ARP_NTFY_TOPIC"] == "topic-1" and os.environ["ARP_MAIL_TO"] == "a@x.nl"
+    assert os.environ["ARP_NTFY_URL"] == "https://eigen.example"
+    assert "ARP_SMTP_HOST" not in os.environ and "ARP_DATABASE_URL" not in os.environ
+    for k in ("ARP_NTFY_TOPIC", "ARP_MAIL_TO"):
+        monkeypatch.delenv(k)
+
+
 def test_cli_notify_test_and_health(tmp_path, capsys, monkeypatch):
     from arp.cli import main
     db = f"sqlite:///{tmp_path / 'arp.db'}"

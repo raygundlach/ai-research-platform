@@ -10,6 +10,15 @@ PG_URL = os.environ.get("ARP_TEST_DATABASE_URL")
 BACKENDS = ["sqlite"] + (["postgres"] if PG_URL else [])
 
 
+@pytest.fixture(autouse=True)
+def isolated_env(monkeypatch, tmp_path_factory):
+    """Tests lezen nooit de echte .env en sturen nooit echte meldingen."""
+    monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
+    for key in list(os.environ):
+        if key.startswith(("ARP_SMTP_", "ARP_MAIL_", "ARP_NTFY_", "ARP_HEARTBEAT_")):
+            monkeypatch.delenv(key)
+
+
 @pytest.fixture(params=BACKENDS)
 def store(request):
     if request.param == "sqlite":
