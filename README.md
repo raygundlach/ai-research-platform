@@ -41,9 +41,22 @@ Postgres-servicecontainer. De volledige testreeks is lokaal ook tegen PostgreSQL
 `docker-compose.yml` start PostgreSQL zonder gepubliceerde poort en voert `migrate` uit. Kopieer `.env.example` naar
 `.env` en kies een eigen wachtwoord. `.env` staat in `.gitignore`.
 
+## LLM-agents (zonder echt model)
+
+| Onderdeel | Doel |
+|---|---|
+| `src/arp/llm.py` | `LLMClient`-interface, `FakeLLM` voor tests, `BudgetedLLM` (maximum aantal aanroepen per taak), JSON-parsing met één herpoging, `wrap_data` voor onbetrouwbare brontekst |
+| `agents/news.py` | News Agent: samenvatting per bericht, waarschuwing bij tekst die het model probeert te sturen |
+| `agents/research.py` | Research Agent (stelling met bestaande bewijs-ID's) en Devil's Advocate (tegenargumenten) |
+| `debate.py` | Debat in maximaal `max_rounds` rondes; stopt zodra er geen hoge of middelhoge bezwaren meer zijn |
+
+Alle tests gebruiken `FakeLLM`: er is nog geen echt model gekoppeld en er worden geen betaalde API's aangeroepen.
+Een echte aanbieder wordt pas toegevoegd (als klasse naast `FakeLLM`) na de modeltest en na jouw akkoord.
+Agents sturen hun uitkomst alleen als bericht aan `claude`; ze publiceren of wijzigen niets.
+
 ## Bewust nog niet gebouwd
 
-Slack (Socket Mode), de LLM-agents (News, Research, Devil's Advocate), de modelrouter, pgvector en de kennisbibliotheek.
+Slack (Socket Mode), een echte modelaanbieder, nieuws ophalen, pgvector en de kennisbibliotheek.
 Die komen pas na de test van gratis modellen en de beslissing over de server. De dossierkoppeling met de rapportketen
 komt in een aparte, gevalideerde interface (apart repo of branch, JSON-schema, snapshot-binding).
 
