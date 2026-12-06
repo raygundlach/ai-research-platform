@@ -17,6 +17,12 @@ def good_model(system, prompt):
     if "nieuws:2" in prompt:
         return json.dumps({"relevant": False, "summary": "Fietspad in Utrecht.", "tickers": [],
                            "sentiment": "neutraal", "claims": []})
+    if "nieuws:4" in prompt:
+        return json.dumps({"relevant": False, "summary": "Datalek bij DoorDash.", "tickers": [],
+                           "sentiment": "negatief", "claims": []})
+    if "nieuws:5" in prompt:
+        return json.dumps({"relevant": True, "summary": "TSMC investeert 100 miljard dollar extra in Arizona.",
+                           "tickers": ["TSM"], "sentiment": "positief", "claims": ["100 miljard dollar"]})
     if "nieuws:3" in prompt:
         return json.dumps({"relevant": True, "summary": "AMD presenteert een nieuwe accelerator voor 2027.",
                            "tickers": [], "sentiment": "neutraal", "claims": []})
