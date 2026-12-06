@@ -1,4 +1,4 @@
-# AI Research Platform
+﻿# AI Research Platform
 
 Kern van het researchplatform uit de overdracht van 06-12-2026: een lichte orchestrator, een berichtenbus tussen agents,
 een centrale database en de eerste agent (Data Quality). **Zonder LLM en zonder betaalde API.**
@@ -34,8 +34,7 @@ python -m venv .venv
 ```
 
 Tegen PostgreSQL (dezelfde tests): `ARP_TEST_DATABASE_URL=postgresql://... pytest`. De CI-workflow doet dit met een
-Postgres-servicecontainer. **De PostgreSQL-implementatie is op de ontwikkelmachine niet uitgevoerd** (geen Docker/Postgres
-aanwezig); ze is pas bewezen zodra CI groen is.
+Postgres-servicecontainer. De volledige testreeks is lokaal ook tegen PostgreSQL 16 (Docker) groen en `docker compose up` voert de migratie uit.
 
 ## Docker
 
@@ -47,3 +46,4 @@ aanwezig); ze is pas bewezen zodra CI groen is.
 Slack (Socket Mode), de LLM-agents (News, Research, Devil's Advocate), de modelrouter, pgvector en de kennisbibliotheek.
 Die komen pas na de test van gratis modellen en de beslissing over de server. De dossierkoppeling met de rapportketen
 komt in een aparte, gevalideerde interface (apart repo of branch, JSON-schema, snapshot-binding).
+
