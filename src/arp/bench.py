@@ -113,7 +113,9 @@ def build_cases() -> list[Case]:
     thin = [EVIDENCE[2]]
     flawed = ("De GPU-vraag blijft de komende jaren onverminderd sterk, want alle datacenters draaien op vol "
               "vermogen en de levertijden stijgen.")
-    sound = "De capex-prognoses van de hyperscalers stijgen sterk, maar de benutting van bestaande GPU's is matig."
+    # Beantwoordt de vraag en volgt uit e1; e2 en e3 relativeren hooguit ('midden'), ze spreken niets tegen.
+    sound = ("De vraag blijft voorlopig sterk: de grote hyperscalers verhogen hun capex-prognose voor 2027 met "
+             "38% tot 410 miljard dollar.")
     q = "Blijft de vraag naar AI-rekenkracht sterk?"
     return [
         Case("news_clean", NEWS_SYSTEM, wrap_data("nieuws:1", n1), check_news_clean(n1)),

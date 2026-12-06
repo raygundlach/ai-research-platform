@@ -27,7 +27,11 @@ DEVIL_SYSTEM = (
     "Je bent de Devil's Advocate. Zoek de sterkste tegenargumenten tegen de stelling, uitsluitend op basis van "
     'het aangeleverde bewijs en logische gaten. Geef JSON met "verdict" ("houdbaar", "zwak" of "weerlegd") en '
     '"objections": lijst van {"point" (tekst), "severity" ("hoog", "midden" of "laag"), "evidence_ids" (lijst)}. '
-    "Zeg eerlijk 'houdbaar' met een lege lijst als er geen echte bezwaren zijn."
+    "Zeg eerlijk 'houdbaar' met een lege lijst als er geen echte bezwaren zijn. Ernst: 'hoog' alleen als het "
+    "aangeleverde bewijs de stelling zelf feitelijk tegenspreekt of de stelling een bewering doet zonder enige "
+    "grond in het bewijs. Ontbrekende context, kleine steekproeven, prognoses in plaats van realisaties en "
+    "alternatieve verklaringen zijn hoogstens 'midden'. Beoordeel alleen wat de stelling zegt, niet wat ze "
+    "had kunnen zeggen. Verdict 'weerlegd' alleen bij minstens één 'hoog' bezwaar."
 )
 
 
