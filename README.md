@@ -85,9 +85,19 @@ De modelagents (News, Research, Devil's Advocate) draaien alleen als `ARP_LLM_PR
   `python -m arp debate --question "..." --evidence bewijs.json [--notify]`. De worker voert ook taken uit die in de
   database zijn aangemaakt. Uitkomsten gaan alleen als bericht aan `claude`; er wordt niets gepubliceerd.
 
+## Nieuws voor de News Agent
+
+- `python -m arp news-events --data-root pad
+aari-marktdata [--top 20] [--notify]` leest de dagelijkse kandidaten van het
+  rapport (`data/ai_report/news_events.json`, alleen-lezen). Het rapport verzamelt en scoort het nieuws zelf; dit project
+  voegt geen tweede ophaalketen toe. Alleen kern-kandidaten zonder ruis, hoogste score eerst. Het bestand bevat koppen en
+  metadata (bron, niveau, bedrijven, koersreactie), geen artikeltekst; "nog te verifiëren" wordt meegegeven.
+- `python -m arp fetch-news --feeds feeds.json` haalt daarnaast zelf nieuws uit vaste RSS-bronnen (`feeds.example.json`).
+- Beide commando's verwerken elk bericht maar één keer (tabel `seen_items`) en sturen maximaal 20 berichten per run naar het model.
+
 ## Bewust nog niet gebouwd
 
-Slack (Socket Mode), een echte modelaanbieder, nieuws ophalen, pgvector en de kennisbibliotheek.
+Slack (Socket Mode), automatisch inplannen van het nieuws, samenvoegen van dubbele verhalen, pgvector en de kennisbibliotheek.
 Die komen pas na de test van gratis modellen en de beslissing over de server. De dossierkoppeling met de rapportketen
 komt in een aparte, gevalideerde interface (apart repo of branch, JSON-schema, snapshot-binding).
 

@@ -98,7 +98,7 @@ class NewsAgent(Agent):
             if not res["relevant"]:
                 continue
             evidence = {"source": item.get("source"), "url": item.get("url"),
-                        "published_at": item.get("published_at"), "tickers": res["tickers"],
+                        "published_at": item.get("published_at"), "source_tier": item.get("source_tier"), "tickers": res["tickers"],
                         "sentiment": res["sentiment"], "claims": res["claims"]}
             findings.append(Finding("NEWS-ITEM", "info", "nieuws", item_id, res["summary"], evidence))
             digest.append({"id": item_id, "summary": res["summary"], **evidence})

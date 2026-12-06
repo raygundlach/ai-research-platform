@@ -11,6 +11,7 @@ from .agents.data_quality import DataQualityAgent
 from .agents.news import MAX_ITEMS, TASK_TYPE as NEWS, NewsAgent
 from .agents.research import DevilsAdvocateAgent, ResearchAgent
 from .debate import run_debate
+from .events import load_event_items
 from .feeds import FeedError, fetch_all, load_sources
 from .llm import LLMClient
 from .llm_anthropic import parse_quota
@@ -80,10 +81,16 @@ def cmd_fetch_news(store: Store, env: Mapping[str, str], llm: LLMClient, feeds_p
     print(f"{len(fetched.items)} berichten opgehaald, {len(fresh)} nieuw, {len(items)} naar de News Agent")
     if not items:
         return 1 if fetched.errors and not fetched.items else 0
+    return _process_items(store, env, llm, items, "news-feeds", notify)
+
+
+def _process_items(store: Store, env: Mapping[str, str], llm: LLMClient, items: list[dict], label: str,
+                   notify: bool) -> int:
+    """Laat de News Agent de items verwerken; markeert ze pas als 'gezien' nadat de taak is geslaagd."""
     blob = json.dumps(items, sort_keys=True).encode("utf-8")
     sha = hashlib.sha256(blob).hexdigest()
     sid = f"adhoc-{sha[:12]}"
-    store.upsert_snapshot(sid, "adhoc:news-feeds", None, sha, {})
+    store.upsert_snapshot(sid, f"adhoc:{label}", None, sha, {})
     orch = build_orchestrator(store, env, llm=llm)
     task, _ = orch.submit(NEWS, sid, {"items": items})
     done = orch.run(task.id)
@@ -100,6 +107,23 @@ def cmd_fetch_news(store: Store, env: Mapping[str, str], llm: LLMClient, feeds_p
     if notify:
         _notify(store, env)
     return 0
+
+
+def cmd_news_events(store: Store, env: Mapping[str, str], llm: LLMClient, data_root: str, top: int,
+                    notify: bool) -> int:
+    """News Agent op de dagelijkse kandidaten van het rapport (alleen-lezen kopie in data_root)."""
+    path = Path(data_root) / "data" / "ai_report" / "news_events.json"
+    try:
+        items = load_event_items(path)
+    except (OSError, ValueError) as exc:
+        print(f"news_events.json onbruikbaar: {exc}")
+        return 1
+    fresh = store.unseen_ids([i["id"] for i in items])
+    todo = [i for i in items if i["id"] in fresh][:min(top, MAX_ITEMS)]
+    print(f"{len(items)} kandidaten in het rapport, {len(fresh)} nieuw, {len(todo)} naar de News Agent")
+    if not todo:
+        return 0
+    return _process_items(store, env, llm, todo, "news-events", notify)
 
 
 def cmd_debate(store: Store, env: Mapping[str, str], llm: LLMClient, question: str, evidence_path: str,

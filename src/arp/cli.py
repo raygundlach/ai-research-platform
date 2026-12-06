@@ -61,6 +61,10 @@ def main(argv: list[str] | None = None) -> int:
     fn.add_argument("--feeds", default="feeds.json", help='JSON-lijst met {"name","url"} (alleen https)')
     fn.add_argument("--max-age-hours", type=int, default=48)
     fn.add_argument("--notify", action="store_true")
+    ne = sub.add_parser("news-events", help="News Agent op de dagelijkse kandidaten uit het marktrapport (news_events.json)")
+    ne.add_argument("--data-root", default=os.environ.get("ARP_DATA_ROOT"), help="alleen-lezen kopie van ai-marktdata")
+    ne.add_argument("--top", type=int, default=20, help="maximum aantal nieuwe kandidaten (hoogste score eerst)")
+    ne.add_argument("--notify", action="store_true")
     db = sub.add_parser("debate", help="debat Research Agent / Devil's Advocate (gebruikt het ingestelde model)")
     db.add_argument("--question", required=True)
     db.add_argument("--evidence", required=True, help='JSON-lijst met {"id","text","source"}')
@@ -145,10 +149,10 @@ def main(argv: list[str] | None = None) -> int:
         svc.run_forever(a.interval)
         return 0
 
-    if a.cmd in ("news", "debate", "fetch-news"):
+    if a.cmd in ("news", "debate", "fetch-news", "news-events"):
         from .llm import LLMError
         from .llm_anthropic import build_llm
-        from .wiring import cmd_debate, cmd_fetch_news, cmd_news
+        from .wiring import cmd_debate, cmd_fetch_news, cmd_news, cmd_news_events
         try:
             llm = build_llm(os.environ)
         except LLMError as exc:
@@ -157,6 +161,11 @@ def main(argv: list[str] | None = None) -> int:
         if llm is None:
             print("geen model ingesteld: zet ARP_LLM_PROVIDER=anthropic (en ANTHROPIC_API_KEY) in .env", file=sys.stderr)
             return 1
+        if a.cmd == "news-events":
+            if not a.data_root:
+                print("geef --data-root (of zet ARP_DATA_ROOT) naar de kopie van ai-marktdata", file=sys.stderr)
+                return 1
+            return cmd_news_events(store, os.environ, llm, a.data_root, a.top, a.notify)
         if a.cmd == "fetch-news":
             return cmd_fetch_news(store, os.environ, llm, a.feeds, a.notify, a.max_age_hours)
         if a.cmd == "news":
